@@ -1,0 +1,79 @@
+# Local development dependencies.
+#
+# These mirror what Terraform provisions in AWS (RDS, ElastiCache, Qdrant on
+# ECS, S3) so local behaviour matches deployed behaviour. Credentials here are
+# throwaway and deliberately weak — nothing in this file is used outside a
+# developer machine, and no real secret ever belongs in it.
+
+services:
+  postgres:
+    image: postgres:16-alpine
+    container_name: ekba-postgres
+    environment:
+      POSTGRES_USER: ekba
+      POSTGRES_PASSWORD: ekba
+      POSTGRES_DB: ekba
+    ports:
+      - "5432:5432"
+    volumes:
+      - postgres-data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ekba -d ekba"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+
+  qdrant:
+    image: qdrant/qdrant:v1.12.4
+    container_name: ekba-qdrant
+    ports:
+      - "6333:6333" # REST
+      - "6334:6334" # gRPC
+    volumes:
+      - qdrant-data:/qdrant/storage
+    healthcheck:
+      # The image has no curl/wget; bash's /dev/tcp is always available.
+      test: ["CMD-SHELL", "bash -c 'exec 3<>/dev/tcp/127.0.0.1/6333' || exit 1"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+
+  redis:
+    image: redis:7-alpine
+    container_name: ekba-redis
+    command: ["redis-server", "--appendonly", "yes", "--maxmemory-policy", "allkeys-lru"]
+    ports:
+      - "6379:6379"
+    volumes:
+      - redis-data:/data
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+
+  localstack:
+    image: localstack/localstack:3.8
+    container_name: ekba-localstack
+    environment:
+      SERVICES: s3,sqs,secretsmanager
+      DEBUG: "0"
+      # LocalStack ignores these, but the SDKs require *something* to be set.
+      AWS_DEFAULT_REGION: ap-south-1
+      AWS_ACCESS_KEY_ID: test
+      AWS_SECRET_ACCESS_KEY: test
+    ports:
+      - "4566:4566"
+    volumes:
+      - localstack-data:/var/lib/localstack
+    healthcheck:
+      test: ["CMD-SHELL", "curl -sf http://localhost:4566/_localstack/health || exit 1"]
+      interval: 10s
+      timeout: 5s
+      retries: 12
+
+volumes:
+  postgres-data:
+  qdrant-data:
+  redis-data:
+  localstack-data:

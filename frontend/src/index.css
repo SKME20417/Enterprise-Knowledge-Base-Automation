@@ -1,0 +1,152 @@
+/* Design tokens — see docs/design-system.md.
+ *
+ * Surfaces are HSL triplets; brand and semantic colours are RGB triplets so a
+ * tenant brand colour can be injected at runtime from a plain hex value.
+ *
+ * The four contrast corrections from design-system.md §7 are applied here.
+ * Do not "restore" the original values: they fail WCAG 2.1 AA.
+ */
+
+@import "@fontsource-variable/geist";
+@import "@fontsource-variable/geist-mono";
+
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+@layer base {
+  :root {
+    --background: 215 20% 97%;
+    --foreground: 220 14% 11%;
+    --card: 0 0% 100%;
+    --card-foreground: 220 14% 11%;
+    --popover: 0 0% 100%;
+    --popover-foreground: 220 14% 11%;
+    --secondary: 215 18% 93%;
+    --secondary-foreground: 220 14% 11%;
+    --muted: 215 18% 93%;
+    --muted-foreground: 220 6% 42%;
+    --accent: 215 18% 93%;
+    --accent-foreground: 220 14% 11%;
+    --destructive: 0 72% 44%;
+    --destructive-foreground: 0 0% 100%;
+    --border: 215 16% 85%;
+
+    /* CORRECTED: was 215 16% 80% (1.64:1 vs card) — WCAG 1.4.11 needs 3:1.
+     * A field's border is often the only affordance identifying it as a field. */
+    --input: 215 16% 56%; /* 3.42:1 */
+
+    --radius: 0.5rem;
+
+    --brand: 10 102 194;
+    --brand-foreground: 255 255 255;
+
+    /* Bright values: correct for fills, icons, and borders. */
+    --success: 5 150 105;
+    --warning: 217 119 6;
+    --info: 124 58 237;
+    --danger: 220 38 38;
+    --neutral: 100 116 139;
+
+    /* CORRECTED: text-safe variants. The bright green (3.77:1) and amber
+     * (3.19:1) above fail 4.5:1 as body text on white. Use these for type. */
+    --success-text: 4 120 87; /* 5.48:1 */
+    --warning-text: 180 83 9; /* 5.02:1 */
+    --info-text: 124 58 237; /* 5.70:1 — already passes */
+    --danger-text: 220 38 38; /* 4.83:1 — already passes */
+
+    --shadow-sm: 0 1px 2px 0 rgb(20 20 30 / 0.04);
+    --shadow: 0 1px 3px 0 rgb(20 20 30 / 0.06), 0 1px 2px -1px rgb(20 20 30 / 0.05);
+    --shadow-md: 0 4px 12px -2px rgb(20 20 30 / 0.08);
+    --shadow-lg: 0 16px 40px -12px rgb(20 20 30 / 0.14);
+  }
+
+  .dark {
+    --background: 200 28% 4%;
+    --foreground: 205 22% 92%;
+    --card: 206 26% 9%;
+    --card-foreground: 205 22% 92%;
+    --popover: 206 26% 9%;
+    --popover-foreground: 205 22% 92%;
+    --secondary: 206 22% 15%;
+    --secondary-foreground: 205 22% 92%;
+    --muted: 206 20% 14%;
+    --muted-foreground: 208 16% 63%;
+    --accent: 206 22% 16%;
+    --accent-foreground: 205 22% 92%;
+
+    /* CORRECTED: was 0 62% 50% (3.51:1 on card). */
+    --destructive: 0 62% 62%; /* 5.04:1 */
+    --destructive-foreground: 0 0% 100%;
+
+    --border: 205 18% 19%;
+
+    /* CORRECTED: was 205 18% 23% (1.58:1 vs card). */
+    --input: 205 18% 44%; /* 3.66:1 */
+
+    /* Deliberately !important: this overrides any per-tenant brand colour.
+     * Arbitrary customer hexes routinely fail 4.5:1 on a near-black surface,
+     * so branding is suppressed in dark mode rather than validated at runtime. */
+    --brand: 255 255 252 !important;
+    --brand-foreground: 12 18 24 !important;
+
+    --success: 52 211 153;
+    --warning: 251 191 36;
+    --info: 167 139 250;
+    --danger: 248 113 113;
+    --neutral: 148 163 184;
+
+    /* Dark surfaces are forgiving — the bright values already clear AAA here. */
+    --success-text: 52 211 153; /* 9.32:1 */
+    --warning-text: 251 191 36; /* 10.73:1 */
+    --info-text: 167 139 250; /* 6.58:1 */
+    --danger-text: 248 113 113; /* 6.48:1 */
+
+    --shadow-sm: 0 1px 2px 0 rgb(0 0 0 / 0.5);
+    --shadow: 0 1px 3px 0 rgb(0 0 0 / 0.6), 0 1px 2px -1px rgb(0 0 0 / 0.5);
+    --shadow-md: 0 4px 16px -2px rgb(0 0 0 / 0.65);
+    --shadow-lg: 0 18px 44px -12px rgb(0 0 0 / 0.75);
+  }
+
+  * {
+    @apply border-border;
+  }
+
+  body {
+    @apply bg-background text-foreground;
+    font-size: 15px; /* deliberate density choice — not 16 */
+    text-rendering: optimizeLegibility;
+    font-feature-settings: "cv01", "cv03", "ss01";
+    -webkit-font-smoothing: antialiased;
+  }
+
+  :focus-visible {
+    @apply outline-none ring-2 ring-brand ring-offset-2 ring-offset-background;
+  }
+
+  ::-webkit-scrollbar {
+    width: 8px;
+    height: 8px;
+  }
+  ::-webkit-scrollbar-track {
+    background: transparent;
+  }
+  ::-webkit-scrollbar-thumb {
+    background-color: hsl(var(--border));
+    border-radius: 9999px;
+  }
+  ::-webkit-scrollbar-thumb:hover {
+    background-color: hsl(var(--muted-foreground) / 0.4);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
+}

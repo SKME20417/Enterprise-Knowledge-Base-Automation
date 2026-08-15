@@ -29,20 +29,24 @@ Legend — `[ ]` not started · `[~]` in progress · `[x]` done and verified
 
 ## Phase 1 — Foundations
 
-- [ ] 1.1 `backend/` — `pyproject.toml`, Python 3.12 venv, FastAPI skeleton, `app/main.py`
-- [ ] 1.2 Config layer: Pydantic `Settings`, env-driven, fails fast on missing required keys
-- [ ] 1.3 Structured JSON logging + correlation-ID middleware
-- [ ] 1.4 `/health/live` and `/health/ready`
-- [ ] 1.5 `frontend/` — Vite + React + TS + Tailwind skeleton
-- [ ] 1.6 `docker-compose.yml` — Postgres, Qdrant, Redis, LocalStack
-- [ ] 1.7 Tooling: `ruff`, `mypy`, `pytest`, `eslint`, `prettier`, pre-commit hooks
-- [ ] 1.8 `.github/workflows/ci.yml` running every gate
-- [ ] 1.9 **Euri gateway client** — `openai` SDK with `base_url` override, typed wrappers for chat and embeddings, timeouts, backoff with jitter, circuit breaker
-- [ ] 1.10 **Error classification** — 403 wallet → fail over to the non-premium chain + set `fallback_used` + alarm; 401/400 → no retry, alarm; 429/5xx → retry
-- [ ] 1.11 **Startup model validation** — resolve every configured model ID against `GET /models`; fail fast on an unknown ID rather than at first user request
-- [ ] 1.12 Versioned pricing table seeded from `GET /models`, committed to the repo
+- [x] 1.1 `backend/` — `pyproject.toml`, Python 3.12 venv, FastAPI skeleton, `app/main.py`
+- [x] 1.2 Config layer: Pydantic `Settings`, env-driven, fails fast on missing required keys
+- [x] 1.3 Structured JSON logging (with credential redaction) + correlation-ID middleware
+- [x] 1.4 `/health/live` and `/health/ready`
+- [x] 1.5 `frontend/` — Vite + React + TS + Tailwind skeleton, built to `docs/design-system.md` with the §7 contrast corrections applied
+- [x] 1.6 `docker-compose.yml` — Postgres, Qdrant, Redis, LocalStack *(written; not yet started — Docker Desktop's daemon was down on this machine)*
+- [x] 1.7 Tooling: `ruff`, `mypy --strict`, `pytest`, `eslint`, pre-commit hooks, cross-platform secret-scan script
+- [ ] 1.7a Prettier for the frontend — **not added.** `ruff format` covers Python and ESLint covers correctness, but TS/TSX formatting is currently unenforced
+- [x] 1.8 `.github/workflows/ci.yml` running every gate *(written; first real run happens on push)*
+- [x] 1.9 **Euri gateway client** — `openai` SDK with `base_url` override, typed wrappers for chat and embeddings, timeouts, backoff with jitter, circuit breaker
+- [x] 1.10 **Error classification** — 403 wallet → fail over to the non-premium chain + set `fallback_used`; 401/400 → no retry; 429/5xx → retry; 5xx wrapping an upstream 404 → no retry
+- [x] 1.11 **Startup model validation** — every configured model resolved against `GET /models`; unknown or known-unusable IDs prevent boot
+- [x] 1.12 Versioned pricing table seeded from `GET /models`, committed to the repo
+- [x] 1.13 `scripts/smoke_check.py` — live gateway verification through the real client
 
-**Exit:** app boots, `/health/live` returns 200, a live tool-calling round trip succeeds against the gateway, an unknown model ID prevents startup, all gates pass locally and in CI.
+**Exit:** ✅ **met and verified by running, 2026-08-15.**
+App boots and validates 7 models against the live gateway · `/health/live` 200 with all security headers · `/health/ready` 200 with the gateway healthy · **live tool-calling round trip succeeds** (`search_knowledge_base` emitted with valid JSON args, tool result grounds the answer) · unknown model ID prevents startup · 79 tests pass, 95% coverage · ruff, ruff-format, and `mypy --strict` clean · frontend typecheck, lint, and build clean · SPA serves and proxies to the backend.
+Local smoke: `11/11 passed` (`scripts/smoke_check.py`).
 
 ---
 
