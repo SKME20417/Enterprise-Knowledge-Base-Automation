@@ -1,0 +1,28 @@
+# Normalise line endings: developers are on Windows, CI and runtime are Linux.
+# Without this, CRLF leaks into the repo and shell scripts fail in containers.
+* text=auto eol=lf
+
+# Scripts that MUST stay LF or they break when executed on Linux.
+*.sh        text eol=lf
+*.bash      text eol=lf
+Dockerfile  text eol=lf
+*.yml       text eol=lf
+*.yaml      text eol=lf
+
+# Windows-only helpers keep CRLF.
+*.bat       text eol=crlf
+*.cmd       text eol=crlf
+*.ps1       text eol=crlf
+
+# Binaries — never touch.
+*.png binary
+*.jpg binary
+*.jpeg binary
+*.gif binary
+*.ico binary
+*.pdf binary
+*.woff binary
+*.woff2 binary
+*.mp3 binary
+*.mp4 binary
+*.wav binary

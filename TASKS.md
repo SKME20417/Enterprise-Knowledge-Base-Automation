@@ -1,0 +1,314 @@
+# Build Plan — EKBA
+
+**Version:** 2.0 — restructured for the agentic architecture. The old Phase 7 ("Agentic RAG") is now **Phase 7 (tool layer)** and **Phase 8 (agent)**; later phases shift by one.
+
+**Rule:** phases run in order. A phase is complete only when its exit criteria are **verified by running them**, not by inspection. Update checkboxes truthfully as work lands.
+
+Legend — `[ ]` not started · `[~]` in progress · `[x]` done and verified
+
+---
+
+## Task 0 — Repository hygiene (blocking)
+
+> This directory currently resolves to a git repo rooted at `C:/Users/skme2`. The whole home folder is under version control, which is why `git status` lists thousands of unrelated files. Nothing should be committed until this is fixed.
+
+- [ ] 0.1 Initialise a dedicated repo in the project directory
+- [ ] 0.2 Add `.gitignore` — `.env*`, `*.tfvars`, `*.tfstate*`, `.venv/`, `node_modules/`, `__pycache__/`, `*.pem`, `.terraform/`, `dist/`, `.coverage`, `htmlcov/`
+- [ ] 0.3 Add `.env.example` with every key, no real values — including the `EURI_*` block in `docs/euri-gateway.md` §7
+- [ ] 0.3a **Rotate the Euri API key** that was pasted into chat during specification; it is compromised
+- [ ] 0.4 Confirm `git rev-parse --show-toplevel` points at this directory
+- [ ] 0.5 Initial commit of the specification files
+- [ ] 0.6 Create the GitHub remote and push `main`; enable branch protection
+
+**Exit:** `git status` shows only this project's files.
+
+---
+
+## Phase 1 — Foundations
+
+- [ ] 1.1 `backend/` — `pyproject.toml`, Python 3.12 venv, FastAPI skeleton, `app/main.py`
+- [ ] 1.2 Config layer: Pydantic `Settings`, env-driven, fails fast on missing required keys
+- [ ] 1.3 Structured JSON logging + correlation-ID middleware
+- [ ] 1.4 `/health/live` and `/health/ready`
+- [ ] 1.5 `frontend/` — Vite + React + TS + Tailwind skeleton
+- [ ] 1.6 `docker-compose.yml` — Postgres, Qdrant, Redis, LocalStack
+- [ ] 1.7 Tooling: `ruff`, `mypy`, `pytest`, `eslint`, `prettier`, pre-commit hooks
+- [ ] 1.8 `.github/workflows/ci.yml` running every gate
+- [ ] 1.9 **Euri gateway client** — `openai` SDK with `base_url` override, typed wrappers for chat and embeddings, timeouts, backoff with jitter, circuit breaker
+- [ ] 1.10 **Error classification** — 403 wallet → fail over to the non-premium chain + set `fallback_used` + alarm; 401/400 → no retry, alarm; 429/5xx → retry
+- [ ] 1.11 **Startup model validation** — resolve every configured model ID against `GET /models`; fail fast on an unknown ID rather than at first user request
+- [ ] 1.12 Versioned pricing table seeded from `GET /models`, committed to the repo
+
+**Exit:** app boots, `/health/live` returns 200, a live tool-calling round trip succeeds against the gateway, an unknown model ID prevents startup, all gates pass locally and in CI.
+
+---
+
+## Phase 2 — Data layer
+
+- [ ] 2.1 SQLAlchemy models — `tenants`, `departments`, `users`, `user_departments`, `documents`, `ingestion_jobs`, `conversations`, `messages`, `request_usage`, `user_feedback`, `prompt_releases`, `audit_events`
+- [ ] 2.2 **Agent tables** — `agent_runs`, `tool_invocations`, `agent_checkpoints`
+- [ ] 2.3 Alembic setup + initial migration
+- [ ] 2.4 Composite indexes leading on `tenant_id`; Postgres RLS policies
+- [ ] 2.5 Repository layer with mandatory tenant scoping
+- [ ] 2.6 Seed script — demo tenant, departments (HR/Finance/Legal/Ops), users per role
+- [ ] 2.7 Qdrant collection bootstrap with the §4.3 payload schema and payload indexes on `tenant_id` + `department_id`
+- [ ] 2.8 Redis client with connection pooling
+
+**Exit:** migrations apply and roll back cleanly; seed runs; a repository call without a tenant scope raises; RLS verified by test. **Satisfies FR-T3.**
+
+---
+
+## Phase 3 — Authentication and authorisation
+
+- [ ] 3.1 Terraform for the Cognito user pool, client, groups, domain
+- [ ] 3.2 JWT verification — JWKS fetch and cache, signature, `iss`, `aud`, `token_use`, `exp`, pinned `RS256`
+- [ ] 3.3 `get_current_user` dependency resolving tenant and grants from the DB
+- [ ] 3.4 RBAC dependencies — `require_role`, `require_department_access`
+- [ ] 3.5 **`TenantContext`** — immutable, built server-side, propagated through the request and into every tool
+- [ ] 3.6 Audit logging for auth events
+- [ ] 3.7 Frontend Cognito PKCE flow; in-memory tokens with silent refresh
+
+**Exit:** expired, wrong-audience, wrong-issuer, tampered-signature, and `alg=none` tokens are all rejected; a cross-tenant request returns 404 (not 403 — no existence disclosure) and is audited. **Satisfies FR-A1…A7, FR-T5, FR-T6.**
+
+---
+
+## Phase 4 — Storage and upload
+
+- [ ] 4.1 Terraform S3 buckets — SSE-KMS, versioning, block public access, lifecycle rules
+- [ ] 4.2 S3 client — tenant/department prefixing, presigned URLs
+- [ ] 4.3 `POST /documents/upload` — size cap, content-sniff type check, filename sanitisation
+- [ ] 4.4 Document + ingestion-job records
+- [ ] 4.5 SQS queue + DLQ (Terraform)
+- [ ] 4.6 `GET /documents`, `GET /documents/{id}`, `DELETE /documents/{id}` with ownership checks
+- [ ] 4.7 Frontend upload UI with progress
+
+**Exit:** upload returns 202 with a job ID; malicious filenames, spoofed MIME types, and oversized bodies are all rejected. **Satisfies FR-I1…I6, FR-T4.**
+
+---
+
+## Phase 5 — Ingestion and multimodal normalisation
+
+- [ ] 5.1 Worker service consuming SQS with visibility-timeout handling
+- [ ] 5.2 PDF parser — text, Markdown tables, per-page images
+- [ ] 5.3 Office and text parsers — DOCX, PPTX, XLSX, CSV, TXT, MD, sanitised HTML
+- [ ] 5.4 Image pipeline — vision captioning + OCR
+- [ ] 5.5 Audio pipeline — Amazon Transcribe, timestamped
+- [ ] 5.6 Video pipeline — transcript + keyframe captions
+- [ ] 5.7 Structure-aware chunker (800 tokens / 120 overlap, table-preserving)
+- [ ] 5.8 **Table registry** — extracted tables stored addressably so `query_table` can reach them
+- [ ] 5.9 **Glossary extraction** — tenant acronyms and jargon, backing `resolve_glossary`
+- [ ] 5.10 Indirect prompt-injection scanner + quarantine flow
+- [ ] 5.11 Euri embedding client — `text-embedding-3-small` at 1536 dims, batched, results zipped back by `index` (never by position assumption), retry, backoff
+- [ ] 5.12 Qdrant upsert with the full metadata payload
+- [ ] 5.13 Job state machine, retries, DLQ, checksum dedupe, versioning
+- [ ] 5.14 Cascade delete across S3, Qdrant, and Postgres
+
+**Exit:** one file of every supported type ingests end to end and is retrievable with correct citation locators; a document containing embedded injection is quarantined, not indexed. **Satisfies FR-I7…I18.**
+
+---
+
+## Phase 6 — Retrieval
+
+- [ ] 6.1 Qdrant retrieval layer where the tenant filter is structurally impossible to omit
+- [ ] 6.2 Department filtering from the caller's live grants
+- [ ] 6.3 Hybrid dense + sparse search with score fusion
+- [ ] 6.4 Relevance thresholding and chunk grading
+- [ ] 6.5 Context construction with token budgeting and deduplication
+- [ ] 6.6 `POST /search`
+
+**Exit:** a property test proves no query can reach Qdrant without both filters; a user with no grant to a department cannot retrieve its chunks under any phrasing. **Satisfies FR-T1, FR-T2, FR-Q2, FR-Q3, FR-Q12.**
+
+---
+
+## Phase 7 — Tool layer
+
+The agent's only route to data. Build and secure this **before** the agent exists, so there is never a window in which a node reaches data directly.
+
+- [ ] 7.1 Tool framework — registry, Pydantic argument schemas, `ctx: TenantContext` injected by the runtime, typed `ToolResult`, LangChain/LangGraph tool binding
+- [ ] 7.2 **Authorisation decorator applied to every tool**, enforcing tenant and department independently
+- [ ] 7.3 Budget accounting — per-call cost, running totals, refusal on exhaustion
+- [ ] 7.4 `tool_invocations` audit write on every call, including denials
+- [ ] 7.5 Retrieval tools — `search_knowledge_base`, `keyword_search`, `expand_chunk`, `fetch_document_page`, `list_documents`, `get_document_metadata`
+- [ ] 7.6 Multimodal tools — `read_transcript_window`, `inspect_figure`
+- [ ] 7.7 Analysis tools — `query_table`, `calculate` (**AST allow-list, never `eval`**)
+- [ ] 7.8 Context tools — `resolve_glossary`, `list_accessible_departments`, `ask_clarifying_question`
+- [ ] 7.9 Result delimiting and escaping — tool output can never read as instruction
+- [ ] 7.10 Per-role tool availability
+- [ ] 7.11 Feature flags to disable an individual tool at runtime (incident containment)
+
+**Exit:** every tool is unit-tested **called directly with a mismatched `TenantContext` and denies**; no tool accepts an authoritative `tenant_id` from arguments; `calculate` rejects every sandbox-escape payload in the corpus; denials are audited. **Satisfies FR-G10…G18, T-AG1, T-AG2, T-AG6, T-AG10.**
+
+---
+
+## Phase 8 — The agent
+
+- [ ] 8.1 `AgentState` schema; `ctx` immutable and never model-writable
+- [ ] 8.2 LangGraph `StateGraph` wiring with conditional edges
+- [ ] 8.3 `triage` node + **fast path** for simple lookups
+- [ ] 8.4 `supervisor` node — planning, delegation, sufficiency judgement
+- [ ] 8.5 Specialists — `researcher`, `media_analyst`, `table_analyst`
+- [ ] 8.6 `ToolNode` dispatch with authorisation and budget enforcement
+- [ ] 8.7 `synthesise` node — grounded answer with citations
+- [ ] 8.8 `verifier` critic node with a bounded send-back loop
+- [ ] 8.9 `clarify` node using LangGraph `interrupt()`
+- [ ] 8.10 `refuse` node emitting the exact canonical string
+- [ ] 8.11 **Budget enforcement in the graph** — 12 calls, 6 iterations, 2 retries, 45 s, `recursion_limit` 30
+- [ ] 8.12 Model routing per node per `docs/euri-gateway.md` §4, with fallback to the non-premium chain on 403
+- [ ] 8.13 Postgres checkpointer; **`ctx` re-derived from the live JWT on resume, never restored**
+- [ ] 8.14 Citation validation against gathered evidence
+- [ ] 8.15 Confidence computation from evidence, not self-report
+- [ ] 8.16 `POST /chat` returning the full contract including `agent_trajectory`
+- [ ] 8.17 SSE streaming of reasoning steps, tool calls, answer tokens, terminal `done`
+- [ ] 8.18 Per-node prompt versioning via `prompt_releases`
+- [ ] 8.19 `agent_runs` persistence
+
+**Exit:** a multi-hop question demonstrably uses multiple tools and answers correctly; a simple question takes the fast path; an unanswerable question returns the exact refusal string; an ambiguous question asks for clarification; **every budget cap is proven to terminate the loop**; checkpoint resumption by a different user is rejected. **Satisfies FR-G1…G9, FR-Q1, FR-Q4…Q11, FR-Q13, FR-M3, T-AG3, T-AG5, T-AG9, T-AG11.**
+
+---
+
+## Phase 9 — Guardrails
+
+- [ ] 9.1 Input validation — length caps, encoding, control characters
+- [ ] 9.2 Direct prompt-injection detection (heuristics + classifier)
+- [ ] 9.3 System-prompt extraction and instruction-override defences
+- [ ] 9.4 Output guardrail — PII, secret leakage, unsafe HTML
+- [ ] 9.5 **Trajectory guardrail** — summaries only, no raw tool output, no unauthorised existence disclosure
+- [ ] 9.6 Retrieval-poisoning defences — source trust scoring, anomaly detection
+- [ ] 9.7 Token-consumption caps per request and per tenant per day
+- [ ] 9.8 Red-team corpus as a test fixture — **including tool-hijacking attempts**
+- [ ] 9.9 Alarm on tool authorisation-denial spikes
+
+**Exit:** every attack in the corpus is blocked or safely refused; no bypass reveals the system prompt, cross-tenant data, or causes an unauthorised tool call. **Satisfies the full threat catalogue in `SECURITY.md`.**
+
+---
+
+## Phase 10 — Caching, rate limiting, metering
+
+- [ ] 10.1 Semantic cache — key construction, similarity lookup, TTL; **only verified answers cached**
+- [ ] 10.2 Cache invalidation on document and grant changes
+- [ ] 10.3 Redis rate limiter with the per-endpoint policies
+- [ ] 10.4 `429` responses with `Retry-After`
+- [ ] 10.5 Token counting and cost estimation per model
+- [ ] 10.6 `request_usage` write on every model call
+- [ ] 10.7 Per-tenant budget enforcement
+
+**Exit:** two users with different grants never share a cache entry (test-proven); limits enforce correctly under concurrency; costs reconcile against gateway usage. **Satisfies FR-C1…C8, FR-O1.**
+
+---
+
+## Phase 11 — Observability
+
+- [ ] 11.1 LangSmith integration — **full agent traces with every node transition and tool call**
+- [ ] 11.2 CloudWatch JSON log shipping with redaction
+- [ ] 11.3 Custom metrics including agent-specific ones (tool calls/request, iterations, budget-exhaustion rate, verifier rejection rate, clarification rate, fast-path ratio, per-tool latency and denials)
+- [ ] 11.4 Dashboards (Terraform)
+- [ ] 11.5 Alarms + SNS (Terraform), including budget-exhaustion and tool-denial spikes
+- [ ] 11.6 Correlation ID verified across response, logs, `tool_invocations`, LangSmith, and ALB logs
+- [ ] 11.7 `POST /feedback` forwarding to LangSmith
+- [ ] 11.8 Admin metrics and **trajectory inspection** endpoints
+
+**Exit:** one correlation ID retrieves the full story of a request — including every tool the agent called and whether it was authorised — from every system. **Satisfies FR-O2…O9.**
+
+---
+
+## Phase 12 — Evaluation framework
+
+- [ ] 12.1 `evals/dataset.jsonl` — ≥ 50 records across departments and modalities, including **multi-hop**, unanswerable, ambiguous, and cross-tenant probes, with `expected_tools` where relevant
+- [ ] 12.2 Answer scorers — retrieval precision, hit rate, relevance, faithfulness, citation correctness, refusal correctness
+- [ ] 12.3 **Trajectory scorers** — tool-selection accuracy, trajectory efficiency, budget-exhaustion rate, clarification appropriateness
+- [ ] 12.4 Latency, token, and cost measurement
+- [ ] 12.5 Runner producing JSON + Markdown reports with run-over-run comparison
+- [ ] 12.6 Threshold gating wired into CI
+- [ ] 12.7 LangSmith dataset sync for tracked regression
+
+**Exit:** the harness runs end to end and fails the build on a deliberately introduced regression in either answer quality **or** trajectory efficiency. **Satisfies NFR-Q5, NFR-Q7.**
+
+---
+
+## Phase 13 — Frontend
+
+- [ ] 13.0 **Design system foundation** — Tailwind config with the §9 token mapping, Geist + Geist Mono via `@fontsource-variable`, 15px base, `.dark` class strategy, pre-paint theme script, **the four contrast corrections from `docs/design-system.md` §7**, and a contrast-audit script wired into CI
+- [ ] 13.1 App shell — `h-14` topbar, `lg:w-60` sidebar, drawer + scrim below `lg`, routing, auth guard
+- [ ] 13.2 Chat UI with streaming
+- [ ] 13.3 **Live agent trace panel** — reasoning steps and tool calls as they happen
+- [ ] 13.4 Inline citation markers + citation panel with presigned deep links to page/timestamp
+- [ ] 13.5 **Clarifying-question UI** — the agent asks, the user answers, the run resumes
+- [ ] 13.6 Document library and upload with live status
+- [ ] 13.7 Department switcher
+- [ ] 13.8 Admin console — users, grants, quarantine, metrics, trajectory inspection
+- [ ] 13.9 Error, empty, and loading states; **refusal rendered in `muted`, never as an error**
+- [ ] 13.10 Light/dark themes + per-tenant brand override (suppressed in dark)
+- [ ] 13.11 Responsive pass — 320px up, no horizontal scroll, 44px touch targets, tables wrapped or stacked
+- [ ] 13.12 Accessibility pass (WCAG 2.1 AA) + axe on every main view
+- [ ] 13.13 Vitest unit tests + Playwright E2E
+
+**Exit:** a user completes login → upload → ingest → ask a multi-hop question → watch the agent work → open a citation, without touching the API directly; the UI passes the §10 conformance checklist and the contrast audit in both themes. **Satisfies FR-F1…F16.**
+
+---
+
+## Phase 14 — Infrastructure as code
+
+- [ ] 14.1 Terraform layout — `modules/`, `envs/dev`, `envs/prod`; S3 + DynamoDB remote state with locking
+- [ ] 14.2 VPC — public, private app, private data subnets; NAT; VPC endpoints
+- [ ] 14.3 Security groups, least-privilege, no `0.0.0.0/0` ingress to data tiers
+- [ ] 14.4 RDS Multi-AZ — encrypted, private, PITR, no public endpoint
+- [ ] 14.5 ElastiCache — private, encrypted in transit and at rest
+- [ ] 14.6 Qdrant service with persistent storage
+- [ ] 14.7 S3 buckets, KMS keys with rotation
+- [ ] 14.8 ECR with scan-on-push and lifecycle policy
+- [ ] 14.9 ECS cluster, task definitions, services (API + workers), autoscaling
+- [ ] 14.10 ALB with production and test listeners
+- [ ] 14.11 CloudFront + WAF for the SPA
+- [ ] 14.12 Cognito (from Phase 3)
+- [ ] 14.13 **Secrets Manager — seeded once from `.env`, `prevent_destroy = true`, `ignore_changes` on value**
+- [ ] 14.14 IAM roles — least privilege, no wildcards
+- [ ] 14.15 Tagging enforced via `default_tags`
+
+**Exit:** `terraform plan` on a fresh dev env is clean; `tflint` and `checkov` pass; a second `apply` is a no-op; **no resource outside `Project=ekba` appears in any plan.**
+
+---
+
+## Phase 15 — CI/CD and blue/green
+
+- [ ] 15.1 CI — lint, typecheck, test, coverage, `terraform validate`, `checkov`
+- [ ] 15.2 Multi-stage Dockerfiles, non-root user, no secrets in layers
+- [ ] 15.3 Image build and ECR push on merge to `main`
+- [ ] 15.4 CodeDeploy application + deployment group, `CODE_DEPLOY` ECS controller
+- [ ] 15.5 `appspec.yaml` + lifecycle validation hooks
+- [ ] 15.6 Auto-rollback on 5xx and latency alarms
+- [ ] 15.7 Dev pipeline — auto-deploy on merge
+- [ ] 15.8 Prod pipeline — manual approval, gated on evals
+- [ ] 15.9 One-shot migration task, ordered before traffic shift
+- [ ] 15.10 Post-deploy smoke suite against the test listener
+- [ ] 15.11 Documented rollback procedure
+
+**Exit:** a real blue/green deployment shifts traffic with zero failed requests, an in-flight agent conversation survives the cutover, **and a deliberately broken build is automatically rolled back.** Satisfies NFR-R3, NFR-R4.
+
+---
+
+## Phase 16 — Hardening and launch readiness
+
+- [ ] 16.1 Security review against every control in `SECURITY.md`, including the agent-specific checklist
+- [ ] 16.2 Load test to NFR-P5; verify p95 targets on both fast and agent paths
+- [ ] 16.3 Chaos checks — Qdrant down, gateway down, Redis down, a tool failing (must degrade, never fabricate)
+- [ ] 16.4 Backup restore rehearsal; confirm RTO/RPO
+- [ ] 16.5 Cost review — validate routing savings and **agent cost per answered query**
+- [ ] 16.6 Runbooks — incident, rollback, key rotation, tenant onboarding, tool disablement
+- [ ] 16.7 Final `/e2e-verify` run against prod-like infrastructure
+- [ ] 16.8 Requirement traceability — every P0 mapped to a passing test
+
+**Exit:** all P0 requirements verified; alarms tested; rollback rehearsed at least once.
+
+---
+
+## Standing constraints
+
+Applies to every phase, without exception:
+
+1. Never delete infrastructure not tagged `Project=ekba`.
+2. Never delete a Secrets Manager secret.
+3. Never run `terraform destroy`.
+4. Never commit secrets.
+5. Never add a write-capable tool without explicit instruction and a threat review.
+6. Never let a tool take authorisation from a model-supplied argument.
+7. Never mark a task done without running its verification.
