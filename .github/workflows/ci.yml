@@ -24,6 +24,30 @@ jobs:
     defaults:
       run:
         working-directory: backend
+
+    # Real Postgres, not SQLite: the properties under test — row-level
+    # security, native enums, transaction-scoped settings — do not exist on
+    # SQLite, so a green RLS test there would be a lie.
+    services:
+      postgres:
+        image: postgres:16-alpine
+        env:
+          POSTGRES_USER: ekba
+          POSTGRES_PASSWORD: ekba
+          POSTGRES_DB: ekba
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U ekba"
+          --health-interval 5s
+          --health-timeout 3s
+          --health-retries 20
+
+    env:
+      # No native Postgres to collide with on the runner, so the default 5432.
+      TEST_PG_HOSTPORT: localhost:5432
+      TEST_PG_CREDS: ekba:ekba
+
     steps:
       - uses: actions/checkout@v4
 
@@ -52,6 +76,7 @@ jobs:
         # respx, so CI never makes a real model call and never needs a key.
         env:
           EURI_API_KEY: euri-ci-placeholder-not-a-real-key
+          DATABASE_URL: postgresql+asyncpg://ekba:ekba@localhost:5432/ekba_test
         run: pytest -q --cov=app --cov-fail-under=80
 
   frontend:
