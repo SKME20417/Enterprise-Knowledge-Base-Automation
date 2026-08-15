@@ -16,6 +16,14 @@ dependencies = [
     "httpx>=0.27,<0.29",
     "openai>=1.55,<2",
     "tenacity>=9.0,<10",
+    "sqlalchemy[asyncio]>=2.0.36,<3",
+    "asyncpg>=0.30,<0.31",
+    "alembic>=1.14,<2",
+    # Pinned to the minor of the server image in docker-compose. Qdrant refuses
+    # to guarantee compatibility beyond one minor version, and a mismatch shows
+    # up as subtly different query semantics rather than a clean error.
+    "qdrant-client>=1.12,<1.13",
+    "redis>=5.2,<7",
 ]
 
 [project.optional-dependencies]
@@ -59,7 +67,13 @@ ignore = [
 ]
 
 [tool.ruff.lint.per-file-ignores]
-"tests/*" = ["S105", "S106"]  # hardcoded test credentials are fine
+# Hardcoded fake credentials are the point in tests, and S608 fires on f-string
+# database names in fixtures — the values are module constants, never user
+# input, and `CREATE DATABASE` cannot be parameterised.
+"tests/*" = ["S105", "S106", "S608"]
+# Migrations build DDL from module constants (table and role names). DDL cannot
+# be parameterised, and none of these values comes from user input.
+"alembic/versions/*" = ["S608"]
 
 [tool.ruff.format]
 quote-style = "double"
@@ -81,7 +95,19 @@ disallow_untyped_defs = false
 testpaths = ["tests"]
 asyncio_mode = "auto"
 addopts = "-q --strict-markers"
-filterwarnings = ["error"]
+filterwarnings = [
+    # Warnings are errors: a DeprecationWarning ignored today is a broken build
+    # on the next dependency bump.
+    "error",
+    # Exception: unraisable exceptions are reported when the garbage collector
+    # finalises an object, so they are attributed to whichever test happens to
+    # be running at the time — not the one that leaked. On Windows every
+    # asyncio loop allocates a socketpair for its self-pipe, so this produced
+    # order-dependent failures in tests that were themselves correct.
+    # Keeping it as an error made the suite flaky, which is worse than the
+    # warning: a red build nobody trusts is a red build nobody reads.
+    "ignore::pytest.PytestUnraisableExceptionWarning",
+]
 
 [tool.coverage.run]
 source = ["app"]

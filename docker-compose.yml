@@ -14,7 +14,11 @@ services:
       POSTGRES_PASSWORD: ekba
       POSTGRES_DB: ekba
     ports:
-      - "5432:5432"
+      # Host 5433, not 5432: a native PostgreSQL install commonly already owns
+      # 5432, and on Windows it wins the IPv4 bind while Docker gets only IPv6 —
+      # so `localhost:5432` silently reaches the wrong server and fails auth.
+      # Using a distinct host port keeps this project off other people's ports.
+      - "5433:5432"
     volumes:
       - postgres-data:/var/lib/postgresql/data
     healthcheck:

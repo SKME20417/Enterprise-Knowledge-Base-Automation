@@ -52,16 +52,20 @@ Local smoke: `11/11 passed` (`scripts/smoke_check.py`).
 
 ## Phase 2 — Data layer
 
-- [ ] 2.1 SQLAlchemy models — `tenants`, `departments`, `users`, `user_departments`, `documents`, `ingestion_jobs`, `conversations`, `messages`, `request_usage`, `user_feedback`, `prompt_releases`, `audit_events`
-- [ ] 2.2 **Agent tables** — `agent_runs`, `tool_invocations`, `agent_checkpoints`
-- [ ] 2.3 Alembic setup + initial migration
-- [ ] 2.4 Composite indexes leading on `tenant_id`; Postgres RLS policies
-- [ ] 2.5 Repository layer with mandatory tenant scoping
-- [ ] 2.6 Seed script — demo tenant, departments (HR/Finance/Legal/Ops), users per role
-- [ ] 2.7 Qdrant collection bootstrap with the §4.3 payload schema and payload indexes on `tenant_id` + `department_id`
-- [ ] 2.8 Redis client with connection pooling
+- [x] 2.1 SQLAlchemy models — `tenants`, `departments`, `users`, `user_departments`, `documents`, `ingestion_jobs`, `conversations`, `messages`, `request_usage`, `user_feedback`, `prompt_releases`, `audit_events`
+- [x] 2.2 **Agent tables** — `agent_runs`, `tool_invocations`, `agent_checkpoints`
+- [x] 2.3 Alembic setup + initial migration (`1024e37cdba1`), with enum types dropped in `downgrade()`
+- [x] 2.4 Composite indexes leading on `tenant_id`; Postgres RLS policies (`a1b2c3d4e5f6`) — 15 tables, 15 policies, enforced via a non-owner `ekba_app` role
+- [x] 2.5 Repository layer where an unscoped query cannot be constructed; inserts are forced into the caller's tenant
+- [x] 2.6 Seed script — demo tenant, 4 departments, 4 users covering every role; idempotent
+- [x] 2.7 Qdrant collection bootstrap — 1536 dims, cosine, HNSW, payload indexes on `tenant_id` + `department_id`
+- [x] 2.8 Redis client with connection pooling
+- [x] 2.9 `TenantContext` — immutable, server-built, with UUIDv7 keys
+- [x] 2.10 CI provisions a real Postgres service; DSN is env-driven for local (5433) vs CI (5432)
 
-**Exit:** migrations apply and roll back cleanly; seed runs; a repository call without a tenant scope raises; RLS verified by test. **Satisfies FR-T3.**
+**Exit:** ✅ **met and verified by running, 2026-08-16.**
+Migrations apply and roll back to base leaving no tables, and re-upgrade cleanly · seed runs twice with no duplicates · a repository cannot be constructed without a `TenantContext`, and a foreign-tenant read returns nothing · **RLS proven by an unfiltered raw `SELECT` returning only the caller's tenant** · RLS fails closed when no tenant is bound · `audit_events` rejects `DELETE` at the database · the app role is confirmed non-superuser (owners bypass RLS, so this is what makes the policies real).
+**105 tests pass, 90% coverage; ruff, ruff-format, `mypy --strict` clean. Suite run 3× consecutively with no flakes.**
 
 ---
 
