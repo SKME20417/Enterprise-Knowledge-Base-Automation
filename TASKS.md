@@ -10,17 +10,20 @@ Legend — `[ ]` not started · `[~]` in progress · `[x]` done and verified
 
 ## Task 0 — Repository hygiene (blocking)
 
-> This directory currently resolves to a git repo rooted at `C:/Users/skme2`. The whole home folder is under version control, which is why `git status` lists thousands of unrelated files. Nothing should be committed until this is fixed.
+> ~~This directory resolves to a git repo rooted at `C:/Users/skme2`.~~ **Resolved 2026-08-15** — the project now has its own repo.
 
-- [ ] 0.1 Initialise a dedicated repo in the project directory
-- [ ] 0.2 Add `.gitignore` — `.env*`, `*.tfvars`, `*.tfstate*`, `.venv/`, `node_modules/`, `__pycache__/`, `*.pem`, `.terraform/`, `dist/`, `.coverage`, `htmlcov/`
-- [ ] 0.3 Add `.env.example` with every key, no real values — including the `EURI_*` block in `docs/euri-gateway.md` §7
-- [ ] 0.3a **Rotate the Euri API key** that was pasted into chat during specification; it is compromised
-- [ ] 0.4 Confirm `git rev-parse --show-toplevel` points at this directory
-- [ ] 0.5 Initial commit of the specification files
-- [ ] 0.6 Create the GitHub remote and push `main`; enable branch protection
+- [x] 0.1 Initialise a dedicated repo in the project directory
+- [x] 0.2 Add `.gitignore` — secrets, terraform state, venv, node_modules, build output
+- [x] 0.2a Add `.gitattributes` — force LF, since developers are on Windows and CI/runtime are Linux
+- [x] 0.3 Add `.env.example` with every key, no real values — including the `EURI_*` block in `docs/euri-gateway.md` §7
+- [ ] 0.3a **Rotate the Euri API key** that was pasted into chat during specification; it is compromised — *user action*
+- [x] 0.4 Confirm `git rev-parse --show-toplevel` points at this directory
+- [x] 0.5 Initial commit of the specification files (`21f00bf`, 19 files)
+- [x] 0.6 Create the GitHub remote and push `main` → `SKME20417/Enterprise-Knowledge-Base-Automation`
+- [ ] 0.6a Enable branch protection on `main` — require PR review, block force-push — *user action, needs repo admin*
+- [ ] 0.6b **Decide repository visibility.** It is currently **public**: `SECURITY.md` publishes the full threat model and `ARCHITECTURE.md` the network topology. No credentials are exposed, but this is a map of the system's defences. Private is the safer default for an enterprise product — *user decision*
 
-**Exit:** `git status` shows only this project's files.
+**Exit:** `git status` shows only this project's files. ✅
 
 ---
 
