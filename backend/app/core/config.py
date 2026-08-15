@@ -105,6 +105,15 @@ class Settings(BaseSettings):
     cognito_user_pool_id: str | None = None
     cognito_client_id: str | None = None
     cognito_region: str | None = None
+    #: Clock skew tolerance on exp/nbf. Deliberately small: a generous window
+    #: extends the life of a revoked token by exactly that much.
+    jwt_leeway_seconds: int = Field(default=10, ge=0, le=60)
+    #: How long a fetched JWKS stays trusted before a background refresh.
+    jwks_cache_seconds: int = Field(default=3600, ge=60)
+    #: Floor between JWKS refetches triggered by an unknown `kid`. Without it,
+    #: a stream of tokens carrying random kids becomes an amplification attack
+    #: against the Cognito JWKS endpoint.
+    jwks_min_refetch_seconds: int = Field(default=60, ge=5)
 
     # ------------------------------------------------------ langsmith ---
     langsmith_api_key: SecretStr | None = None
@@ -128,6 +137,24 @@ class Settings(BaseSettings):
     @property
     def is_production(self) -> bool:
         return self.environment == "prod"
+
+    @property
+    def cognito_issuer(self) -> str | None:
+        """Expected `iss` claim. Compared exactly — never by prefix."""
+        if not (self.cognito_region and self.cognito_user_pool_id):
+            return None
+        return (
+            f"https://cognito-idp.{self.cognito_region}.amazonaws.com/{self.cognito_user_pool_id}"
+        )
+
+    @property
+    def cognito_jwks_uri(self) -> str | None:
+        issuer = self.cognito_issuer
+        return f"{issuer}/.well-known/jwks.json" if issuer else None
+
+    @property
+    def auth_configured(self) -> bool:
+        return bool(self.cognito_issuer and self.cognito_client_id)
 
     @property
     def configured_chat_models(self) -> list[str]:

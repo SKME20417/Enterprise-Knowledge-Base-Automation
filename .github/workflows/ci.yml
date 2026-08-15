@@ -106,6 +106,31 @@ jobs:
       - name: Build
         run: npm run build
 
+  infra:
+    name: Infra — terraform fmt and validate
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: hashicorp/setup-terraform@v3
+        with:
+          terraform_version: "1.9.8"
+
+      - name: Format check
+        run: terraform fmt -check -recursive infra
+
+      - name: Validate modules
+        # Modules are validated individually: the env root modules are not
+        # written yet (Phase 14), and `validate` needs an initialised directory.
+        run: |
+          set -euo pipefail
+          for dir in infra/modules/*/; do
+            echo "::group::$dir"
+            terraform -chdir="$dir" init -backend=false -input=false
+            terraform -chdir="$dir" validate
+            echo "::endgroup::"
+          done
+
   security:
     name: Security — dependency audit
     runs-on: ubuntu-latest

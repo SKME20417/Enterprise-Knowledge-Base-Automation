@@ -15,10 +15,13 @@ from typing import Literal
 
 from fastapi import APIRouter, Request, Response, status
 from pydantic import BaseModel, Field
+from sqlalchemy import text
+from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
 from app.clients.euri import EuriClient
 from app.core.exceptions import GatewayError
 from app.core.logging import get_logger
+from app.db.session import system_session
 
 logger = get_logger(__name__)
 router = APIRouter(prefix="/health", tags=["health"])
@@ -69,14 +72,37 @@ async def _check_gateway(client: EuriClient) -> DependencyCheck:
     )
 
 
+async def _check_database(factory: async_sessionmaker[AsyncSession]) -> DependencyCheck:
+    loop = asyncio.get_running_loop()
+    started = loop.time()
+    try:
+        async with system_session(factory) as session:
+            await session.execute(text("SELECT 1"))
+    except Exception as exc:
+        logger.warning("database_health_check_failed", error_type=type(exc).__name__)
+        return DependencyCheck(
+            name="postgres",
+            state="unhealthy",
+            latency_ms=int((loop.time() - started) * 1000),
+            # Deliberately generic: a driver error can contain the DSN, and
+            # the DSN contains a password.
+            detail="database unavailable",
+        )
+    return DependencyCheck(
+        name="postgres", state="healthy", latency_ms=int((loop.time() - started) * 1000)
+    )
+
+
 @router.get("/ready", response_model=ReadinessResponse, summary="Readiness probe")
 async def readiness(request: Request, response: Response) -> ReadinessResponse:
     client: EuriClient = request.app.state.euri
-    checks = [await _check_gateway(client)]
+    checks = [
+        await _check_database(request.app.state.session_factory),
+        await _check_gateway(client),
+    ]
 
-    # Postgres, Qdrant, and Redis checks are appended here in Phase 2, once
-    # their clients exist. The shape is already a list so adding them is
-    # additive rather than a rewrite.
+    # Qdrant and Redis checks are appended here once retrieval and caching land
+    # (Phases 6 and 9). The shape is already a list, so that stays additive.
 
     ready = all(check.state != "unhealthy" for check in checks)
     if not ready:

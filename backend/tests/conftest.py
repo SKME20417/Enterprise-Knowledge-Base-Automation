@@ -43,7 +43,17 @@ TEST_ENV = {
     "TRUSTED_HOSTS": "testserver,localhost,127.0.0.1",
     "CORS_ALLOWED_ORIGINS": "http://localhost:5173",
     "DATABASE_URL": TEST_SQLALCHEMY_URL,
+    # Cognito is never contacted: the JWKS endpoint is faked with respx and
+    # tokens are signed with a locally generated key.
+    "COGNITO_REGION": "ap-south-1",
+    "COGNITO_USER_POOL_ID": "ap-south-1_testpool",
+    "COGNITO_CLIENT_ID": "test-client-id",
+    "JWKS_MIN_REFETCH_SECONDS": "5",
 }
+
+COGNITO_ISSUER = "https://cognito-idp.ap-south-1.amazonaws.com/ap-south-1_testpool"
+COGNITO_JWKS_URI = f"{COGNITO_ISSUER}/.well-known/jwks.json"
+COGNITO_CLIENT_ID = "test-client-id"
 
 
 @pytest.fixture(autouse=True)
@@ -65,8 +75,12 @@ def settings() -> Settings:
 
 
 @pytest.fixture
-async def client(settings: Settings) -> AsyncIterator[AsyncClient]:
-    """An HTTP client bound to the real ASGI app, exercising all middleware."""
+async def client(settings: Settings, _migrated_database: str) -> AsyncIterator[AsyncClient]:
+    """An HTTP client bound to the real ASGI app, exercising all middleware.
+
+    Depends on the migrated database because the app's lifespan builds a
+    session factory and `/health/ready` genuinely queries it.
+    """
     from app.main import create_app
 
     app = create_app(settings)

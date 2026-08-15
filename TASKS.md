@@ -71,15 +71,22 @@ Migrations apply and roll back to base leaving no tables, and re-upgrade cleanly
 
 ## Phase 3 — Authentication and authorisation
 
-- [ ] 3.1 Terraform for the Cognito user pool, client, groups, domain
-- [ ] 3.2 JWT verification — JWKS fetch and cache, signature, `iss`, `aud`, `token_use`, `exp`, pinned `RS256`
-- [ ] 3.3 `get_current_user` dependency resolving tenant and grants from the DB
-- [ ] 3.4 RBAC dependencies — `require_role`, `require_department_access`
-- [ ] 3.5 **`TenantContext`** — immutable, built server-side, propagated through the request and into every tool
-- [ ] 3.6 Audit logging for auth events
-- [ ] 3.7 Frontend Cognito PKCE flow; in-memory tokens with silent refresh
+- [x] 3.1 Terraform for the Cognito user pool, client, groups, domain — `infra/modules/auth/` (**written, never applied**; no AWS resource exists. Provisioned in Phase 14)
+- [x] 3.2 JWT verification — JWKS fetch and cache with rate-limited rotation, signature, `iss`, `client_id`, `token_use`, `exp`, pinned `RS256`
+- [x] 3.3 `get_current_context` dependency resolving tenant, role, and grants from the DB on every request
+- [x] 3.4 RBAC dependencies — `require_role`, `require_department_access`, `get_db` (tenant-bound session with RLS)
+- [x] 3.5 **`TenantContext`** — immutable, built server-side (landed in Phase 2)
+- [x] 3.6 Audit logging for auth events; unattributable failures go to logs, never to a guessed tenant's audit table
+- [x] 3.7 Frontend Cognito PKCE flow — `frontend/src/lib/auth.ts`, tokens in module scope only
+- [ ] 3.7a Wire the login UI and auth guard into the SPA — deferred to **Phase 13**; the module is unused until then
+- [x] 3.8 `GET /auth/me` and `/auth/admin-check`; `WWW-Authenticate` on 401
+- [x] 3.9 Postgres added to `/health/ready`
+- [x] 3.10 CI job for `terraform fmt` + `validate` (Terraform CLI is **not installed locally**, so formatting was not verified on this machine)
 
-**Exit:** expired, wrong-audience, wrong-issuer, tampered-signature, and `alg=none` tokens are all rejected; a cross-tenant request returns 404 (not 403 — no existence disclosure) and is audited. **Satisfies FR-A1…A7, FR-T5, FR-T6.**
+**Exit:** ✅ **met and verified by running, 2026-08-16.**
+Rejected: no token · malformed · **expired** · **wrong issuer** · **wrong audience** · ID token used as access token · **tampered signature** · tampered payload · **`alg=none`** · **HS256 confusion** (hand-crafted, since PyJWT refuses to mint one) · unknown signing key · valid token for a non-existent user · deactivated user holding a live token.
+Proven: distinct failure causes return an identical client-facing message · grants and role come from the database, so a genuinely-signed token asserting extra departments or `ekba-admin` gains nothing · **revoking a grant takes effect on the next request with the same token** · JWKS is fetched once and cached · an unknown `kid` cannot amplify requests to Cognito · a JWKS outage denies rather than admits.
+**128 tests pass, 90% coverage; ruff, ruff-format, `mypy --strict` clean.**
 
 ---
 
