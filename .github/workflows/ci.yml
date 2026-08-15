@@ -162,12 +162,9 @@ jobs:
         run: npm audit --audit-level=high
 
       - name: Secret scan
-        # Fails the build if a credential-shaped string reaches the repository.
-        run: |
-          set -euo pipefail
-          PATTERNS='euri-[0-9a-f]{32,}|lsv2_[a-z]{2}_[A-Za-z0-9]{16,}|AKIA[0-9A-Z]{16}|BEGIN [A-Z ]*PRIVATE KEY|gh[pousr]_[A-Za-z0-9]{20,}'
-          if git grep -nIE "$PATTERNS" -- . ':!*.lock' ':!package-lock.json'; then
-            echo "::error::credential-shaped string found in the repository"
-            exit 1
-          fi
-          echo "secret scan clean"
+        # Runs the same script developers run via pre-commit. An inline grep
+        # here was a second implementation of the same check, and it drifted
+        # immediately: it had no notion of the `secret-scan: allow` pragma, so
+        # it flagged a deliberately credential-shaped test fixture that the
+        # real scanner passes. One implementation, one behaviour.
+        run: python scripts/secret_scan.py
