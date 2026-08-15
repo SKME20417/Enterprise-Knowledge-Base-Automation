@@ -6,6 +6,7 @@ from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
 from typing import Any
 
+import httpx
 from fastapi import FastAPI, Request
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
@@ -15,10 +16,12 @@ from app.api.v1.router import api_router
 from app.clients.euri import EuriClient
 from app.core.config import Settings, get_settings
 from app.core.correlation import CorrelationIdMiddleware, get_correlation_id
-from app.core.exceptions import EkbaError
+from app.core.exceptions import AuthenticationError, EkbaError
+from app.core.jwt import JWKSCache, TokenVerifier
 from app.core.logging import configure_logging, get_logger
 from app.core.middleware import RequestLoggingMiddleware, SecurityHeadersMiddleware
 from app.core.startup import validate_configured_models
+from app.db.session import create_engine, create_session_factory
 
 logger = get_logger(__name__)
 
@@ -29,6 +32,24 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
 
     client = EuriClient(settings)
     app.state.euri = client
+
+    engine = create_engine(settings)
+    app.state.db_engine = engine
+    app.state.session_factory = create_session_factory(engine)
+
+    # A dedicated client for JWKS: reusing the gateway client would couple an
+    # auth outage to a model-provider outage.
+    http_client = httpx.AsyncClient(timeout=10.0)
+    app.state.http_client = http_client
+    app.state.jwks = JWKSCache(settings, http_client)
+    app.state.token_verifier = TokenVerifier(settings, app.state.jwks)
+
+    if not settings.auth_configured:
+        # Loud, because every authenticated route will 401 until this is set.
+        logger.warning(
+            "cognito_not_configured",
+            impact="all authenticated endpoints will reject every request",
+        )
 
     if settings.validate_models_on_startup:
         # Deliberately not caught: an unresolvable model must stop the process.
@@ -41,6 +62,8 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
         yield
     finally:
         await client.aclose()
+        await http_client.aclose()
+        await engine.dispose()
         logger.info("application_stopped")
 
 
@@ -60,7 +83,13 @@ def _register_exception_handlers(app: FastAPI, settings: Settings) -> None:
         # Internal detail is safe to expose in dev and never in production.
         if not settings.is_production:
             body["detail"] = exc.message
-        return JSONResponse(status_code=exc.status_code, content=body)
+
+        headers = (
+            {"WWW-Authenticate": 'Bearer realm="ekba"'}
+            if isinstance(exc, AuthenticationError)
+            else None
+        )
+        return JSONResponse(status_code=exc.status_code, content=body, headers=headers)
 
     @app.exception_handler(Exception)
     async def handle_unexpected(_request: Request, exc: Exception) -> JSONResponse:

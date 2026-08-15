@@ -33,8 +33,13 @@ class TestReadiness:
         assert response.status_code == 200
         body = response.json()
         assert body["status"] == "ready"
-        assert body["checks"][0]["name"] == "euri_gateway"
-        assert body["checks"][0]["state"] == "healthy"
+
+        # Keyed by name rather than position: readiness gains dependencies as
+        # phases land, and an index-based assertion breaks on every addition
+        # without saying anything useful.
+        states = {check["name"]: check["state"] for check in body["checks"]}
+        assert states["euri_gateway"] == "healthy"
+        assert states["postgres"] == "healthy"
 
     @respx.mock
     async def test_503_when_gateway_is_down(self, client: AsyncClient) -> None:
